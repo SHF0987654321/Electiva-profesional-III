@@ -2,7 +2,7 @@ name: Deploy to Production
 
 on:
   push:
-    branches: [ "main" ] # O "master", según tu rama principal
+    branches: [ "master", "main" ]
 
 jobs:
   deploy:
@@ -12,7 +12,7 @@ jobs:
     - name: Checkout code
       uses: actions/checkout@v4
 
-    - name: Copy files to remote server via SSH
+    - name: Copy files to remote server via SCP
       uses: appleboy/scp-action@master
       with:
         host: ${{ secrets.SERVER_HOST }}
@@ -20,6 +20,7 @@ jobs:
         key: ${{ secrets.SERVER_SSH_KEY }}
         source: "."
         target: "/home/${{ secrets.SERVER_USER }}/electiva-profesional-iii"
+        rm: false
 
     - name: Executing Docker Compose on remote server
       uses: appleboy/ssh-action@master
