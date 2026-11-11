@@ -1,0 +1,61 @@
+services:
+  # Base de datos 1: Videojuegos
+  postgres_videojuegos:
+    image: postgres:16-alpine
+    container_name: db_videojuegos_container
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password_videojuegos
+      POSTGRES_DB: tienda_videojuegos
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata_videojuegos:/var/lib/postgresql/data
+      - ./init-db-videojuegos:/docker-entrypoint-initdb.d
+    restart: always
+
+  # Base de datos 2: Accesorios
+  postgres_accesorios:
+    image: postgres:16-alpine
+    container_name: db_accesorios_container
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password_accesorios
+      POSTGRES_DB: tienda_accesorios
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata_accesorios:/var/lib/postgresql/data
+      - ./init-db-accesorios:/docker-entrypoint-initdb.d
+    restart: always
+
+  # Gestor visual unificado para ambas bases de datos
+  pgadmin:
+    image: dpage/pgadmin4
+    container_name: pgadmin_container
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@admin.com
+      PGADMIN_DEFAULT_PASSWORD: admin_password_segura
+    ports:
+      - "5050:80"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    restart: always
+
+  # Servidor Nginx como Proxy Inverso para tus subdominios
+  nginx:
+    image: nginx:alpine
+    container_name: nginx_proxy_container
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf
+    depends_on:
+      - pgadmin
+    restart: always
+
+volumes:
+  pgdata_videojuegos:
+  pgdata_accesorios:
+  pgadmin_data:
