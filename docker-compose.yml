@@ -29,6 +29,20 @@ services:
       - ./init-db-accesorios:/docker-entrypoint-initdb.d
     restart: always
 
+  # Base de datos 3: SQL Server (Para el laboratorio tecnológico)
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: sqlserver_container
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "Password_Seguro_2026!"
+      MSSQL_PID: "Express"
+    ports:
+      - "1433:1433"
+    volumes:
+      - mssql_data:/var/opt/mssql
+    restart: always
+
   # Gestor visual unificado para bases de datos
   pgadmin:
     image: dpage/pgadmin4
@@ -69,6 +83,7 @@ services:
     depends_on:
       - pgadmin
       - arcane
+      - sqlserver
     restart: always
 
   # Contenedor auxiliar para la renovación automática de certificados SSL
@@ -84,4 +99,5 @@ services:
 volumes:
   pgdata_videojuegos:
   pgdata_accesorios:
+  mssql_data:
   pgadmin_data:
