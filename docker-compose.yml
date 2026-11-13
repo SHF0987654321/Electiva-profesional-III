@@ -37,6 +37,7 @@ services:
       ACCEPT_EULA: "Y"
       MSSQL_SA_PASSWORD: "Password_Seguro_2026!"
       MSSQL_PID: "Express"
+      MSSQL_MEMORY_LIMIT: "768"
     ports:
       - "1433:1433"
     volumes:
