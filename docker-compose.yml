@@ -29,7 +29,7 @@ services:
       - ./init-db-accesorios:/docker-entrypoint-initdb.d
     restart: always
 
-  # Gestor visual unificado para ambas bases de datos
+  # Gestor visual unificado para bases de datos
   pgadmin:
     image: dpage/pgadmin4
     container_name: pgadmin_container
@@ -42,6 +42,16 @@ services:
       - pgadmin_data:/var/lib/pgadmin
     restart: always
 
+  # UI de monitoreo de contenedores Docker (Arcane)
+  arcane:
+    image: ghcr.io/getarcane/arcane:latest # O la imagen oficial correspondiente de Arcane
+    container_name: arcane_container
+    ports:
+      - "3000:80" # Puerto interno expuesto para Nginx
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    restart: always
+
   # Servidor Nginx como Proxy Inverso con SSL automático
   nginx:
     image: nginx:alpine
@@ -51,10 +61,12 @@ services:
       - "443:443"
     volumes:
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf
+      - ./html:/usr/share/nginx/html # Carpeta donde pondrás el index.html de la Landing Page
       - /etc/letsencrypt:/etc/letsencrypt:ro
     command: "/bin/sh -c 'while :; do sleep 6h & wait $${!}; nginx -s reload; done & nginx -g \"daemon off;\"'"
     depends_on:
       - pgadmin
+      - arcane
     restart: always
 
   # Contenedor auxiliar para la renovación automática de certificados SSL
