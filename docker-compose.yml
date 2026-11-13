@@ -46,6 +46,8 @@ services:
   arcane:
     image: ghcr.io/getarcaneapp/manager:latest
     container_name: arcane_container
+    environment:
+      - ENCRYPTION_KEY=nOQFseTqJC/9HU/hH+R/+ytQlrytIF0AVySjq5/bp2A=
     ports:
       - "3000:3552"
     volumes:
