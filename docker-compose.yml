@@ -50,6 +50,7 @@ services:
   pgadmin:
     image: dpage/pgadmin4
     container_name: pgadmin_container
+    hostname: pgadmin
     environment:
       PGADMIN_DEFAULT_EMAIL: admin@admin.com
       PGADMIN_DEFAULT_PASSWORD: admin_password_segura
@@ -63,6 +64,7 @@ services:
   arcane:
     image: ghcr.io/getarcaneapp/manager:latest
     container_name: arcane_container
+    hostname: arcane
     environment:
       - ENCRYPTION_KEY=nOQFseTqJC/9HU/hH+R/+ytQlrytIF0AVySjq5/bp2A=
     ports:
