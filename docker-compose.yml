@@ -54,8 +54,6 @@ services:
     environment:
       PGADMIN_DEFAULT_EMAIL: admin@admin.com
       PGADMIN_DEFAULT_PASSWORD: admin_password_segura
-    ports:
-      - "5050:80"
     volumes:
       - pgadmin_data:/var/lib/pgadmin
     restart: always
@@ -67,8 +65,6 @@ services:
     hostname: arcane
     environment:
       - ENCRYPTION_KEY=nOQFseTqJC/9HU/hH+R/+ytQlrytIF0AVySjq5/bp2A=
-    ports:
-      - "3000:3552"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     restart: always
