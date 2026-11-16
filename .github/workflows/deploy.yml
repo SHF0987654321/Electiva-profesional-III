@@ -26,6 +26,9 @@ jobs:
     needs: build-and-push
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
       - name: Copy files to remote server via SCP
         uses: appleboy/scp-action@master
         with:
@@ -45,9 +48,8 @@ jobs:
           script: |
             cd /home/${{ secrets.SERVER_USER }}/electiva-profesional-iii
 
-            # Crear o actualizar el archivo .env en el servidor usando secretos de GitHub
             cat << EOF > .env
-            DB_PASS_VIDEOJuegos=${{ secrets.DB_PASS_VIDEOJUEGOS }}
+            DB_PASS_VIDEOJUEGOS=${{ secrets.DB_PASS_VIDEOJUEGOS }}
             DB_PASS_ACCESORIOS=${{ secrets.DB_PASS_ACCESORIOS }}
             MSSQL_SA_PASSWORD=${{ secrets.MSSQL_SA_PASSWORD }}
             PGADMIN_EMAIL=${{ secrets.PGADMIN_EMAIL }}
@@ -55,5 +57,5 @@ jobs:
             ARCANE_ENCRYPTION_KEY=${{ secrets.ARCANE_ENCRYPTION_KEY }}
             EOF
 
-            sudo docker compose pull
-            sudo docker compose up -d
+            docker compose pull
+            docker compose up -d
