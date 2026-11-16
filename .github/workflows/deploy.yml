@@ -5,13 +5,27 @@ on:
     branches: [ "master", "main" ]
 
 jobs:
-  deploy:
+  build-and-push:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push images to Docker Hub
+        run: |
+          docker compose build
+          docker compose push
+
+  deploy:
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    steps:
       - name: Copy files to remote server via SCP
         uses: appleboy/scp-action@master
         with:
@@ -22,7 +36,7 @@ jobs:
           target: "/home/${{ secrets.SERVER_USER }}/electiva-profesional-iii"
           rm: false
 
-      - name: Executing Docker Compose on remote server
+      - name: Executing Docker Compose on remote server & generating .env
         uses: appleboy/ssh-action@master
         with:
           host: ${{ secrets.SERVER_HOST }}
@@ -30,6 +44,16 @@ jobs:
           key: ${{ secrets.SERVER_SSH_KEY }}
           script: |
             cd /home/${{ secrets.SERVER_USER }}/electiva-profesional-iii
-            echo "${{ secrets.GHCR_PAT }}" | sudo docker login ghcr.io -u "${{ secrets.GHCR_USER }}" --password-stdin
-            sudo docker compose down
-            sudo docker compose up -d --build
+
+            # Crear o actualizar el archivo .env en el servidor usando secretos de GitHub
+            cat << EOF > .env
+            DB_PASS_VIDEOJuegos=${{ secrets.DB_PASS_VIDEOJUEGOS }}
+            DB_PASS_ACCESORIOS=${{ secrets.DB_PASS_ACCESORIOS }}
+            MSSQL_SA_PASSWORD=${{ secrets.MSSQL_SA_PASSWORD }}
+            PGADMIN_EMAIL=${{ secrets.PGADMIN_EMAIL }}
+            PGADMIN_PASSWORD=${{ secrets.PGADMIN_PASSWORD }}
+            ARCANE_ENCRYPTION_KEY=${{ secrets.ARCANE_ENCRYPTION_KEY }}
+            EOF
+
+            sudo docker compose pull
+            sudo docker compose up -d

@@ -1,14 +1,14 @@
-version: '3.8'
-
 services:
-  # Base de datos 1: Videojuegos
   postgres_videojuegos:
-    image: postgres:16-alpine
+    image: serchplaytime/electivaprofesionaliii:db-videojuegos
+    build:
+      context: .
+      dockerfile: Dockerfile.db-videojuegos
     container_name: db_videojuegos_container
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: password_videojuegos
-      POSTGRES_DB: tienda_videojuegos
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASS_VIDEOJUEGOS:-password_videojuegos}
+      POSTGRES_DB: ${DB_NAME_VIDEOJUEGOS:-tienda_videojuegos}
     ports:
       - "5432:5432"
     volumes:
@@ -16,14 +16,16 @@ services:
       - ./init-db-videojuegos:/docker-entrypoint-initdb.d
     restart: always
 
-  # Base de datos 2: Accesorios
   postgres_accesorios:
-    image: postgres:16-alpine
+    image: serchplaytime/electivaprofesionaliii:db-accesorios
+    build:
+      context: .
+      dockerfile: Dockerfile.db-accesorios
     container_name: db_accesorios_container
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: password_accesorios
-      POSTGRES_DB: tienda_accesorios
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASS_ACCESORIOS:-password_accesorios}
+      POSTGRES_DB: ${DB_NAME_ACCESORIOS:-tienda_accesorios}
     ports:
       - "5433:5432"
     volumes:
@@ -31,13 +33,12 @@ services:
       - ./init-db-accesorios:/docker-entrypoint-initdb.d
     restart: always
 
-  # Base de datos 3: SQL Server (Para el laboratorio tecnológico)
   sqlserver:
     image: mcr.microsoft.com/mssql/server:2022-latest
     container_name: sqlserver_container
     environment:
       ACCEPT_EULA: "Y"
-      MSSQL_SA_PASSWORD: "Password_Seguro_2026!"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-Password_Seguro_2026!}
       MSSQL_PID: "Express"
       MSSQL_MEMORY_LIMIT_MB: "1500"
     ports:
@@ -46,48 +47,47 @@ services:
       - mssql_data:/var/opt/mssql
     restart: always
 
-  # Gestor visual unificado para bases de datos
   pgadmin:
     image: dpage/pgadmin4
     container_name: pgadmin_container
     hostname: pgadmin
     environment:
-      PGADMIN_DEFAULT_EMAIL: admin@admin.com
-      PGADMIN_DEFAULT_PASSWORD: admin_password_segura
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:-admin@admin.com}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:-admin_password_segura}
+    ports:
+      - "5050:80"
     volumes:
       - pgadmin_data:/var/lib/pgadmin
     restart: always
 
-  # UI de monitoreo de contenedores Docker (Arcane)
   arcane:
     image: ghcr.io/getarcaneapp/manager:latest
     container_name: arcane_container
     hostname: arcane
     environment:
-      - ENCRYPTION_KEY=nOQFseTqJC/9HU/hH+R/+ytQlrytIF0AVySjq5/bp2A=
+      - ARCANE_ENCRYPTION_KEY=${ARCANE_ENCRYPTION_KEY:-nOQFseTqJC/9HU/hH+R/+ytQlrytIF0AVySjq5/bp2A=}
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /var/run/docker.sock:/var/run/docker.sock
     restart: always
 
-  # Servidor Nginx como Proxy Inverso con SSL automático
   nginx:
-    image: nginx:alpine
+    image: serchplaytime/electivaprofesionaliii:nginx
+    build:
+      context: .
+      dockerfile: Dockerfile.nginx
     container_name: nginx_proxy_container
     ports:
       - "80:80"
       - "443:443"
     volumes:
-      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf
-      - ./html:/usr/share/nginx/html
-      - /etc/letsencrypt:/etc/letsencrypt:ro
-    command: "/bin/sh -c 'while :; do sleep 6h & wait $${!}; nginx -s reload; done & nginx -g \"daemon off;\"'"
+      - /etc/letsencrypt:/etc/letsencrypt
+    command: ["sh", "-c", "mkdir -p /etc/letsencrypt/live/godofarch.com && [ -f /etc/letsencrypt/live/godofarch.com/fullchain.pem ] || openssl req -x509 -nodes -newkey rsa:2048 -days 365 -keyout /etc/letsencrypt/live/godofarch.com/privkey.pem -out /etc/letsencrypt/live/godofarch.com/fullchain.pem -subj '/CN=godofarch.com' && nginx -g 'daemon off;'"]
     depends_on:
       - pgadmin
       - arcane
       - sqlserver
     restart: always
 
-  # Contenedor auxiliar para la renovación automática de certificados SSL
   certbot:
     image: certbot/certbot
     container_name: certbot_container
