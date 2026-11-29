@@ -86,6 +86,11 @@ services:
       - pgadmin
       - arcane
       - sqlserver
+    # Red externa del stack de TuraTrip (docker-compose.prod.yml) para poder
+    # hacer proxy_pass http://frontend:3000 hacia turatrip-frontend-prod.
+    networks:
+      - default
+      - turatrip-net-prod
     restart: always
 
   certbot:
@@ -102,3 +107,9 @@ volumes:
   pgdata_accesorios:
   mssql_data:
   pgadmin_data:
+
+# Red del stack de producción de TuraTrip (creada por App-Web/docker-compose.prod.yml)
+networks:
+  turatrip-net-prod:
+    external: true
+    name: turatrip_turatrip-net-prod
