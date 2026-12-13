@@ -10,7 +10,7 @@ services:
       POSTGRES_PASSWORD: ${DB_PASS_VIDEOJUEGOS:-password_videojuegos}
       POSTGRES_DB: ${DB_NAME_VIDEOJUEGOS:-tienda_videojuegos}
     ports:
-      - "5432:5432"
+      - "5434:5432"
     volumes:
       - pgdata_videojuegos:/var/lib/postgresql/data
       - ./init-db-videojuegos:/docker-entrypoint-initdb.d
