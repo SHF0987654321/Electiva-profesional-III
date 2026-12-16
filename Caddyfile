@@ -1,0 +1,121 @@
+# ==============================================================================
+# Caddyfile — godofarch.com
+#
+# Caddy obtiene y renueva automáticamente los certificados SSL/TLS de
+# Let's Encrypt para godofarch.com y sus subdominios (HTTP-01 Challenge).
+# Requisitos: puertos 80 y 443 abiertos en el Security Group de EC2 y los
+# registros DNS A apuntando a la IP de la instancia.
+#
+# Para validar la configuración:  caddy validate --config /etc/caddy/Caddyfile
+# ==============================================================================
+{
+	# Cuenta ACME para notificaciones de expiración / problemas de certificado
+	email {$CADDY_ACME_EMAIL:admin@godofarch.com}
+}
+
+# ------------------------------------------------------------------------------
+# Snippets (bloques reutilizables)
+# ------------------------------------------------------------------------------
+
+# Panel principal + vistas estáticas + enrutado de las APIs
+(sitio-principal) {
+	root * /usr/share/caddy/html
+	encode gzip
+
+	# API de videojuegos (mismo origen → sin problemas de CORS)
+	handle /api/videojuegos* {
+		reverse_proxy api-videojuegos:3001
+	}
+
+	# API de accesorios (mismo origen → sin problemas de CORS)
+	handle /api/accesorios* {
+		reverse_proxy api-accesorios:3002
+	}
+
+	# El resto: sitio estático (index, /videojuegos/, /accesorios/, ...)
+	handle {
+		try_files {path} {path}/index.html /index.html
+		file_server
+	}
+}
+
+# API + vista de prueba de videojuegos
+(videojuegos) {
+	encode gzip
+	reverse_proxy api-videojuegos:3001
+}
+
+# API + vista de prueba de accesorios
+(accesorios) {
+	encode gzip
+	reverse_proxy api-accesorios:3002
+}
+
+# pgAdmin (Caddy añade solo de forma automática X-Forwarded-For/Proto/Host)
+(pgadmin-proxy) {
+	encode gzip
+	reverse_proxy pgadmin:80 {
+		header_up X-Real-IP {remote_host}
+	}
+}
+
+# Arcane: gestor de contenedores (Caddy detecta el WebSocket solo)
+(arcane-proxy) {
+	encode gzip
+	reverse_proxy arcane:3552 {
+		header_up X-Real-IP {remote_host}
+	}
+}
+
+# ------------------------------------------------------------------------------
+# PRODUCCIÓN — HTTPS automático
+# ------------------------------------------------------------------------------
+
+# 1. Dominio principal
+godofarch.com {
+	import sitio-principal
+}
+
+# 2. Frontend / API de videojuegos
+videojuegos.godofarch.com {
+	import videojuegos
+}
+
+# 3. Frontend / API de accesorios
+accesorios.godofarch.com {
+	import accesorios
+}
+
+# 4. pgAdmin
+pgadmin.godofarch.com {
+	import pgadmin-proxy
+}
+
+# 5. Arcane
+arcane.godofarch.com {
+	import arcane-proxy
+}
+
+# ------------------------------------------------------------------------------
+# LOCAL (desarrollo) — HTTP explícito, sin certificados
+# ------------------------------------------------------------------------------
+http://localhost,
+http://127.0.0.1 {
+	import sitio-principal
+}
+
+http://videojuegos.localhost {
+	import videojuegos
+}
+
+http://accesorios.localhost {
+	import accesorios
+}
+
+http://pgadmin.localhost {
+	import pgadmin-proxy
+}
+
+http://arcane.localhost {
+	import arcane-proxy
+}

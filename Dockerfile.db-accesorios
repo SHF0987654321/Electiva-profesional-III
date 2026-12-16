@@ -1,2 +1,0 @@
-FROM postgres:17-alpine
-COPY ./init-db-accesorios /docker-entrypoint-initdb.d/

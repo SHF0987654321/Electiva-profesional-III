@@ -3,13 +3,43 @@ name: Deploy to Production
 on:
   push:
     branches: [ "master", "main" ]
+  workflow_dispatch: # despliegue manual desde la pestaña Actions
+
+# Evita despliegues simultáneos que pisan el .env del servidor
+concurrency:
+  group: deploy-produccion
+  cancel-in-progress: false
 
 jobs:
+  # ==============================================================================
+  # 1) Compilar las imágenes propias y subirlas a Docker Hub
+  # ==============================================================================
   build-and-push:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+
+      - name: Verificar archivos requeridos
+        run: |
+          fallo=0
+          for archivo in docker-compose.yml Caddyfile .env.example api-videojuegos/Dockerfile api-accesorios/Dockerfile; do
+            if [ ! -f "$archivo" ]; then
+              echo "::error::Falta el archivo '$archivo' en el repositorio"
+              fallo=1
+            fi
+          done
+          exit $fallo
+
+      - name: Validar docker-compose.yml
+        run: docker compose --env-file .env.example config -q
+
+      - name: Validar Caddyfile
+        run: |
+          docker run --rm \
+            -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            -e CADDY_ACME_EMAIL=admin@godofarch.com \
+            caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
 
       - name: Login to Docker Hub
         uses: docker/login-action@v3
@@ -17,11 +47,17 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Build and push images to Docker Hub
-        run: |
-          docker compose build
-          docker compose push
+      # .env.example actúa como archivo de entorno para que Compose no falle
+      # por variables sin definir (el .env real no existe en CI: está en .gitignore)
+      - name: Build images
+        run: docker compose --env-file .env.example build
 
+      - name: Push images
+        run: docker compose --env-file .env.example push
+
+  # ==============================================================================
+  # 2) Copiar el código al EC2 y levantar el stack con Caddy
+  # ==============================================================================
   deploy:
     needs: build-and-push
     runs-on: ubuntu-latest
@@ -29,33 +65,90 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Verificar archivos requeridos
+        run: |
+          fallo=0
+          for archivo in docker-compose.yml Caddyfile .env.example; do
+            if [ ! -f "$archivo" ]; then
+              echo "::error::Falta el archivo '$archivo' en el repositorio"
+              fallo=1
+            fi
+          done
+          exit $fallo
+
       - name: Copy files to remote server via SCP
         uses: appleboy/scp-action@master
         with:
           host: ${{ secrets.SERVER_HOST }}
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
+          port: ${{ secrets.SERVER_PORT || 22 }}
           source: "."
           target: "/home/${{ secrets.SERVER_USER }}/electiva-profesional-iii"
-          rm: false
+          # Limpia el directorio antes de copiar: evita archivos huérfanos
+          # de despliegues anteriores (nginx/, Dockerfile.db-*, etc.)
+          rm: true
 
-      - name: Executing Docker Compose on remote server & generating .env
+      - name: Generar .env y levantar Docker Compose en el EC2
         uses: appleboy/ssh-action@master
         with:
           host: ${{ secrets.SERVER_HOST }}
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
+          port: ${{ secrets.SERVER_PORT || 22 }}
           script: |
+            set -e
             cd /home/${{ secrets.SERVER_USER }}/electiva-profesional-iii
 
-            cat << EOF > .env
-            DB_PASS_VIDEOJUEGOS=${{ secrets.DB_PASS_VIDEOJUEGOS }}
-            DB_PASS_ACCESORIOS=${{ secrets.DB_PASS_ACCESORIOS }}
-            MSSQL_SA_PASSWORD=${{ secrets.MSSQL_SA_PASSWORD }}
-            PGADMIN_EMAIL=${{ secrets.PGADMIN_EMAIL }}
+            # El repositorio git no hace falta dentro del servidor
+            rm -rf .git
+
+            # Comprobación explícita: mejor un error claro que uno críptico
+            for archivo in docker-compose.yml Caddyfile .env.example; do
+              if [ ! -f "$archivo" ]; then
+                echo "ERROR: no llegó el archivo '$archivo' al servidor" >&2
+                exit 1
+              fi
+            done
+
+            # .env con las credenciales de las tres bases de Amazon RDS
+            cat << 'EOF' > .env
+            DOCKER_USER=serchplaytime
+
+            RDS_VIDEOJUEGOS_HOST=${{ secrets.RDS_VIDEOJUEGOS_HOST }}
+            RDS_VIDEOJUEGOS_PORT=${{ secrets.RDS_VIDEOJUEGOS_PORT || 5432 }}
+            RDS_VIDEOJUEGOS_DB=${{ secrets.RDS_VIDEOJUEGOS_DB }}
+            RDS_VIDEOJUEGOS_USER=${{ secrets.RDS_VIDEOJUEGOS_USER }}
+            RDS_VIDEOJUEGOS_PASSWORD=${{ secrets.RDS_VIDEOJUEGOS_PASSWORD }}
+            RDS_VIDEOJUEGOS_SSL=true
+
+            RDS_ACCESORIOS_HOST=${{ secrets.RDS_ACCESORIOS_HOST }}
+            RDS_ACCESORIOS_PORT=${{ secrets.RDS_ACCESORIOS_PORT || 5432 }}
+            RDS_ACCESORIOS_DB=${{ secrets.RDS_ACCESORIOS_DB }}
+            RDS_ACCESORIOS_USER=${{ secrets.RDS_ACCESORIOS_USER }}
+            RDS_ACCESORIOS_PASSWORD=${{ secrets.RDS_ACCESORIOS_PASSWORD }}
+            RDS_ACCESORIOS_SSL=true
+
+            RDS_GESTION_HOST=${{ secrets.RDS_GESTION_HOST }}
+            RDS_GESTION_PORT=${{ secrets.RDS_GESTION_PORT || 5432 }}
+            RDS_GESTION_DB=${{ secrets.RDS_GESTION_DB }}
+            RDS_GESTION_USER=${{ secrets.RDS_GESTION_USER }}
+            RDS_GESTION_PASSWORD=${{ secrets.RDS_GESTION_PASSWORD }}
+
+            PGADMIN_EMAIL=${{ secrets.PGADMIN_EMAIL || 'admin@admin.com' }}
             PGADMIN_PASSWORD=${{ secrets.PGADMIN_PASSWORD }}
             ARCANE_ENCRYPTION_KEY=${{ secrets.ARCANE_ENCRYPTION_KEY }}
+            CADDY_ACME_EMAIL=${{ secrets.CADDY_ACME_EMAIL || 'admin@godofarch.com' }}
             EOF
 
+            chmod 600 .env
+
+            # Valida la configuración antes de tocar nada en ejecución
+            docker compose config -q
+
             docker compose pull
-            docker compose up -d
+            docker compose up -d --remove-orphans
+            docker compose ps
+
+            # Libera las imágenes antiguas (nginx, certbot, sqlserver, ...)
+            docker image prune -f

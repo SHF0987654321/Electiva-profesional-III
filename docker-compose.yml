@@ -1,52 +1,53 @@
+# ==============================================================================
+# godofarch.com — Infraestructura en EC2
+#
+# No hay bases de datos locales: las tres bases viven en Amazon RDS
+# (videojuegos, accesorios y gestion) y se conectan mediante las variables
+# RDS_* definidas en .env (ver .env.example).
+#
+# Caddy reemplaza a Nginx + Certbot y gestiona los certificados SSL/TLS
+# automáticamente (Let's Encrypt) para godofarch.com y sus subdominios.
+# ==============================================================================
+
 services:
-  postgres_videojuegos:
-    image: serchplaytime/electivaprofesionaliii:db-videojuegos
+  # ------------------------------------------------------------------------------
+  # APIs ligeras (Node.js + Express + pg) conectadas a Amazon RDS
+  # ------------------------------------------------------------------------------
+  api-videojuegos:
+    image: ${DOCKER_USER:-serchplaytime}/electivaprofesionaliii:api-videojuegos
     build:
-      context: .
-      dockerfile: Dockerfile.db-videojuegos
-    container_name: db_videojuegos_container
+      context: ./api-videojuegos
+    container_name: api_videojuegos_container
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${DB_PASS_VIDEOJUEGOS:-password_videojuegos}
-      POSTGRES_DB: ${DB_NAME_VIDEOJUEGOS:-tienda_videojuegos}
-    ports:
-      - "5434:5432"
-    volumes:
-      - pgdata_videojuegos:/var/lib/postgresql/data
-      - ./init-db-videojuegos:/docker-entrypoint-initdb.d
+      NODE_ENV: production
+      PORT: "3001"
+      RDS_VIDEOJUEGOS_HOST: ${RDS_VIDEOJUEGOS_HOST:-}
+      RDS_VIDEOJUEGOS_PORT: ${RDS_VIDEOJUEGOS_PORT:-5432}
+      RDS_VIDEOJUEGOS_DB: ${RDS_VIDEOJUEGOS_DB:-}
+      RDS_VIDEOJUEGOS_USER: ${RDS_VIDEOJUEGOS_USER:-}
+      RDS_VIDEOJUEGOS_PASSWORD: ${RDS_VIDEOJUEGOS_PASSWORD:-}
+      RDS_VIDEOJUEGOS_SSL: ${RDS_VIDEOJUEGOS_SSL:-true}
     restart: always
 
-  postgres_accesorios:
-    image: serchplaytime/electivaprofesionaliii:db-accesorios
+  api-accesorios:
+    image: ${DOCKER_USER:-serchplaytime}/electivaprofesionaliii:api-accesorios
     build:
-      context: .
-      dockerfile: Dockerfile.db-accesorios
-    container_name: db_accesorios_container
+      context: ./api-accesorios
+    container_name: api_accesorios_container
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${DB_PASS_ACCESORIOS:-password_accesorios}
-      POSTGRES_DB: ${DB_NAME_ACCESORIOS:-tienda_accesorios}
-    ports:
-      - "5433:5432"
-    volumes:
-      - pgdata_accesorios:/var/lib/postgresql/data
-      - ./init-db-accesorios:/docker-entrypoint-initdb.d
+      NODE_ENV: production
+      PORT: "3002"
+      RDS_ACCESORIOS_HOST: ${RDS_ACCESORIOS_HOST:-}
+      RDS_ACCESORIOS_PORT: ${RDS_ACCESORIOS_PORT:-5432}
+      RDS_ACCESORIOS_DB: ${RDS_ACCESORIOS_DB:-}
+      RDS_ACCESORIOS_USER: ${RDS_ACCESORIOS_USER:-}
+      RDS_ACCESORIOS_PASSWORD: ${RDS_ACCESORIOS_PASSWORD:-}
+      RDS_ACCESORIOS_SSL: ${RDS_ACCESORIOS_SSL:-true}
     restart: always
 
-  sqlserver:
-    image: mcr.microsoft.com/mssql/server:2022-latest
-    container_name: sqlserver_container
-    environment:
-      ACCEPT_EULA: "Y"
-      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-Password_Seguro_2026!}
-      MSSQL_PID: "Express"
-      MSSQL_MEMORY_LIMIT_MB: "1500"
-    ports:
-      - "1433:1433"
-    volumes:
-      - mssql_data:/var/opt/mssql
-    restart: always
-
+  # ------------------------------------------------------------------------------
+  # Herramientas de administración (sin base de datos local)
+  # ------------------------------------------------------------------------------
   pgadmin:
     image: dpage/pgadmin4
     container_name: pgadmin_container
@@ -70,46 +71,31 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
     restart: always
 
-  nginx:
-    image: serchplaytime/electivaprofesionaliii:nginx
-    build:
-      context: .
-      dockerfile: Dockerfile.nginx
-    container_name: nginx_proxy_container
+  # ------------------------------------------------------------------------------
+  # Caddy: proxy inverso + HTTPS automático (reemplaza a Nginx y Certbot)
+  # ------------------------------------------------------------------------------
+  caddy:
+    image: caddy:2-alpine
+    container_name: caddy_container
     ports:
       - "80:80"
       - "443:443"
+      - "443:443/udp" # HTTP/3
     volumes:
-      - /etc/letsencrypt:/etc/letsencrypt
-    command: ["sh", "-c", "mkdir -p /etc/letsencrypt/live/godofarch.com && [ -f /etc/letsencrypt/live/godofarch.com/fullchain.pem ] || openssl req -x509 -nodes -newkey rsa:2048 -days 365 -keyout /etc/letsencrypt/live/godofarch.com/privkey.pem -out /etc/letsencrypt/live/godofarch.com/fullchain.pem -subj '/CN=godofarch.com' && nginx -g 'daemon off;'"]
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./html:/usr/share/caddy/html:ro
+      - caddy_data:/data # certificados SSL persistidos
+      - caddy_config:/config
+    environment:
+      CADDY_ACME_EMAIL: ${CADDY_ACME_EMAIL:-admin@godofarch.com}
     depends_on:
+      - api-videojuegos
+      - api-accesorios
       - pgadmin
       - arcane
-      - sqlserver
-    # Red externa del stack de TuraTrip (docker-compose.prod.yml) para poder
-    # hacer proxy_pass http://frontend:3000 hacia turatrip-frontend-prod.
-    networks:
-      - default
-      - turatrip-net-prod
-    restart: always
-
-  certbot:
-    image: certbot/certbot
-    container_name: certbot_container
-    volumes:
-      - /etc/letsencrypt:/etc/letsencrypt
-      - /var/lib/letsencrypt:/var/lib/letsencrypt
-    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew; sleep 12d & wait $${!}; done;'"
     restart: always
 
 volumes:
-  pgdata_videojuegos:
-  pgdata_accesorios:
-  mssql_data:
   pgadmin_data:
-
-# Red del stack de producción de TuraTrip (creada por App-Web/docker-compose.prod.yml)
-networks:
-  turatrip-net-prod:
-    external: true
-    name: turatrip_turatrip-net-prod
+  caddy_data:
+  caddy_config:

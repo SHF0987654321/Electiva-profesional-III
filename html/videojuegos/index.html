@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Vista de prueba del catálogo de videojuegos" />
+  <title>Videojuegos · godofarch</title>
+  <style>
+    :root {
+      --bg: #0a0e14;
+      --bg-soft: #10151d;
+      --card: #131923;
+      --card-border: #1e2632;
+      --text: #e6edf3;
+      --text-muted: #8b98a9;
+      --accent: #4f8cff;
+      --ok: #3ddc84;
+      --error: #ff6b6b;
+      --radius: 16px;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
+      background-color: var(--bg);
+      background-image: radial-gradient(ellipse 60% 40% at 50% -10%, rgba(79, 140, 255, 0.12), transparent);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 2.5rem 1.25rem 3rem;
+      line-height: 1.6;
+    }
+    .contenedor { max-width: 1080px; margin: 0 auto; }
+    header { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between; margin-bottom: 1.75rem; }
+    h1 { font-size: clamp(1.5rem, 4vw, 2.1rem); font-weight: 700; }
+    h1 span { background: linear-gradient(120deg, var(--accent), #7c5cff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    nav { display: flex; gap: 1rem; font-size: .9rem; flex-wrap: wrap; }
+    nav a { color: var(--accent); text-decoration: none; }
+    nav a:hover { text-decoration: underline; }
+    .estado { display: inline-flex; align-items: center; gap: .5rem; font-size: .8rem; padding: .35rem .9rem; background: rgba(79,140,255,.1); border: 1px solid rgba(79,140,255,.25); border-radius: 999px; }
+    .punto { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+    .punto.malo { background: var(--error); box-shadow: 0 0 8px var(--error); }
+    .barra { display: flex; gap: .75rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
+    input[type="search"] {
+      flex: 1; min-width: 220px; padding: .7rem 1rem; font-size: .95rem; color: var(--text);
+      background: var(--card); border: 1px solid var(--card-border); border-radius: 10px; outline: none;
+    }
+    input[type="search"]:focus { border-color: rgba(79,140,255,.6); }
+    button {
+      padding: .7rem 1.2rem; font-size: .9rem; font-weight: 600; color: #fff; cursor: pointer;
+      background: linear-gradient(120deg, var(--accent), #7c5cff); border: 0; border-radius: 10px;
+    }
+    button:hover { filter: brightness(1.1); }
+    .resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+    .dato { background: var(--card); border: 1px solid var(--card-border); border-radius: var(--radius); padding: 1rem 1.15rem; }
+    .dato b { display: block; font-size: 1.4rem; }
+    .dato small { color: var(--text-muted); font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; }
+    .tabla-env { background: var(--card); border: 1px solid var(--card-border); border-radius: var(--radius); overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+    th, td { text-align: left; padding: .75rem 1rem; border-bottom: 1px solid var(--card-border); }
+    th { color: var(--text-muted); font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: var(--bg-soft); }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .cargando, .vacio { padding: 2.5rem; text-align: center; color: var(--text-muted); }
+    footer { margin-top: 2rem; text-align: center; color: var(--text-muted); font-size: .8rem; }
+    @media (max-width: 640px) { th, td { padding: .6rem .7rem; font-size: .82rem; } }
+  </style>
+</head>
+<body>
+  <div class="contenedor">
+    <header>
+      <h1>Catálogo de <span>Videojuegos</span></h1>
+      <nav>
+        <a href="/">← Panel</a>
+        <a href="/api/videojuegos">Ver JSON</a>
+        <a href="/api/videojuegos/resumen">Resumen</a>
+        <a href="https://videojuegos.godofarch.com" target="_blank" rel="noopener">API directa ↗</a>
+      </nav>
+    </header>
+
+    <div class="barra">
+      <input type="search" id="busqueda" placeholder="Buscar por título, plataforma o género…" />
+      <button id="btn-buscar">Buscar</button>
+      <span class="estado" id="estado"><span class="punto"></span> Consultando RDS…</span>
+    </div>
+
+    <div class="resumen" id="resumen"></div>
+
+    <div class="tabla-env">
+      <div class="cargando" id="tabla">Cargando catálogo…</div>
+    </div>
+
+    <footer>
+      godofarch · vista de prueba consumiendo <strong>GET /api/videojuegos</strong>
+    </footer>
+  </div>
+
+  <script>
+    const estadoEl = document.getElementById("estado");
+    const resumenEl = document.getElementById("resumen");
+    const tablaEl = document.getElementById("tabla");
+
+    const escapar = (v) =>
+      String(v ?? "").replace(/[&<>"']/g, (c) =>
+        ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+    const dinero = (v) =>
+      Number(v).toLocaleString("es-MX", { style: "currency", currency: "USD" });
+
+    function pintarEstado(ok, texto) {
+      estadoEl.innerHTML =
+        `<span class="punto${ok ? "" : " malo"}"></span> ${escapar(texto)}`;
+    }
+
+    async function cargarResumen() {
+      try {
+        const r = await fetch("/api/videojuegos/resumen");
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.error || "Error");
+        const d = j.datos;
+        resumenEl.innerHTML = `
+          <div class="dato"><small>Videojuegos</small><b>${d.total}</b></div>
+          <div class="dato"><small>Stock total</small><b>${d.stock_total}</b></div>
+          <div class="dato"><small>Precio promedio</small><b>${dinero(d.precio_promedio)}</b></div>
+          <div class="dato"><small>Inventario</small><b>${dinero(d.valor_inventario)}</b></div>`;
+      } catch (e) {
+        resumenEl.innerHTML = "";
+      }
+    }
+
+    async function cargar() {
+      const q = document.getElementById("busqueda").value.trim();
+      tablaEl.className = "cargando";
+      tablaEl.textContent = "Cargando catálogo…";
+      try {
+        const respuesta = await fetch("/api/videojuegos?limite=100" + (q ? "&q=" + encodeURIComponent(q) : ""));
+        const datos = await respuesta.json();
+        if (!respuesta.ok) throw new Error(datos.error || "Error al consultar la API");
+
+        pintarEstado(true, `Conectado a RDS · ${datos.total} resultado(s)`);
+        await cargarResumen();
+
+        if (!datos.datos.length) {
+          tablaEl.className = "vacio";
+          tablaEl.textContent = "Sin resultados para la búsqueda.";
+          return;
+        }
+
+        const filas = datos.datos.map((v) => `
+          <tr>
+            <td>${escapar(v.videojuego_id)}</td>
+            <td>${escapar(v.titulo)}</td>
+            <td>${escapar(v.plataforma)}</td>
+            <td>${escapar(v.genero)}</td>
+            <td class="num">${dinero(v.precio)}</td>
+            <td class="num">${escapar(v.stock)}</td>
+          </tr>`).join("");
+
+        tablaEl.className = "";
+        tablaEl.innerHTML = `
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th><th>Título</th><th>Plataforma</th><th>Género</th>
+                <th class="num">Precio</th><th class="num">Stock</th>
+              </tr>
+            </thead>
+            <tbody>${filas}</tbody>
+          </table>`;
+      } catch (e) {
+        pintarEstado(false, e.message);
+        tablaEl.className = "vacio";
+        tablaEl.textContent = "No se pudo cargar el catálogo: " + e.message;
+      }
+    }
+
+    document.getElementById("btn-buscar").addEventListener("click", cargar);
+    document.getElementById("busqueda").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") cargar();
+    });
+    cargar();
+  </script>
+</body>
+</html>
